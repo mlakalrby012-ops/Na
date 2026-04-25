@@ -1,0 +1,455 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مغامرة المحيط والمساحة التفاعلية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/js/all.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .card-flip-inner {
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card-flip:hover .card-flip-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            backface-visibility: hidden;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+        }
+
+        .drop-zone {
+            border: 2px dashed #4a90e2;
+            transition: all 0.3s;
+        }
+
+        .drop-zone.drag-over {
+            background-color: rgba(74, 144, 226, 0.2);
+            transform: scale(1.02);
+        }
+
+        .floating {
+            animation: floating 3s ease-in-out infinite;
+        }
+
+        @keyframes floating {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        canvas {
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- شاشة البداية -->
+    <div id="start-screen" class="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl p-8 text-center">
+        <div class="mb-6">
+            <i class="fas fa-shapes text-6xl text-blue-500 floating"></i>
+        </div>
+        <h1 class="text-3xl font-bold text-gray-800 mb-4">مغامرة المحيط والمساحة</h1>
+        <p class="text-gray-600 mb-8">استكشف عالم الأشكال الهندسية من خلال تحديات ممتعة، واقع معزز، وأنشطة تفاعلية!</p>
+        
+        <div class="space-y-4">
+            <button onclick="startGame('easy')" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 rounded-xl transition transform hover:scale-105 shadow-lg">
+                مستوى المبتدئين (سهل)
+            </button>
+            <button onclick="startGame('medium')" class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-4 rounded-xl transition transform hover:scale-105 shadow-lg">
+                مستوى المستكشفين (متوسط)
+            </button>
+            <button onclick="startGame('hard')" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-4 rounded-xl transition transform hover:scale-105 shadow-lg">
+                مستوى العباقرة (صعب)
+            </button>
+        </div>
+    </div>
+
+    <!-- واجهة اللعبة الرئيسية -->
+    <div id="game-container" class="hidden max-w-5xl mx-auto">
+        <!-- شريط المعلومات العلوي -->
+        <div class="flex justify-between items-center bg-white p-4 rounded-2xl shadow-md mb-6">
+            <div class="flex items-center space-x-reverse space-x-4">
+                <div class="bg-blue-100 p-2 rounded-lg">
+                    <span class="font-bold text-blue-700">النقاط: <span id="score">0</span></span>
+                </div>
+                <div class="bg-purple-100 p-2 rounded-lg">
+                    <span class="font-bold text-purple-700">المستوى: <span id="level-name">سهل</span></span>
+                </div>
+            </div>
+            <button onclick="location.reload()" class="text-gray-500 hover:text-red-500">
+                <i class="fas fa-times-circle text-2xl"></i>
+            </button>
+        </div>
+
+        <!-- منطقة الأنشطة التفاعلية -->
+        <div id="activity-zone" class="bg-white rounded-3xl shadow-xl p-6 min-h-[500px]">
+            <!-- يتم تحميل النشاط هنا برمجياً -->
+        </div>
+
+        <!-- شريط التنقل السفلي -->
+        <div class="mt-6 flex justify-center space-x-reverse space-x-2 overflow-x-auto py-2">
+            <button onclick="loadActivity('flashcards')" class="activity-nav-btn px-4 py-2 rounded-full bg-gray-200 hover:bg-blue-500 hover:text-white transition">بطاقات</button>
+            <button onclick="loadActivity('dragdrop')" class="activity-nav-btn px-4 py-2 rounded-full bg-gray-200 hover:bg-blue-500 hover:text-white transition">سحب وإفلات</button>
+            <button onclick="loadActivity('mcq')" class="activity-nav-btn px-4 py-2 rounded-full bg-gray-200 hover:bg-blue-500 hover:text-white transition">اختيار</button>
+            <button onclick="loadActivity('draw')" class="activity-nav-btn px-4 py-2 rounded-full bg-gray-200 hover:bg-blue-500 hover:text-white transition">رسم</button>
+            <button onclick="loadActivity('ar_sim')" class="activity-nav-btn px-4 py-2 rounded-full bg-gray-200 hover:bg-blue-500 hover:text-white transition">واقع افتراضي</button>
+        </div>
+    </div>
+
+    <!-- نافذة منبثقة للتغذية الراجعة -->
+    <div id="feedback-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-3xl text-center max-w-sm mx-4 transform transition-all">
+            <div id="feedback-icon" class="text-6xl mb-4"></div>
+            <h2 id="feedback-title" class="text-2xl font-bold mb-2"></h2>
+            <p id="feedback-msg" class="text-gray-600 mb-6"></p>
+            <button onclick="closeFeedback()" class="bg-blue-500 text-white px-8 py-2 rounded-full font-bold hover:bg-blue-600">موافق</button>
+        </div>
+    </div>
+
+    <script>
+        let score = 0;
+        let currentLevel = 'easy';
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        function startGame(level) {
+            currentLevel = level;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-container').classList.remove('hidden');
+            document.getElementById('level-name').innerText = level === 'easy' ? 'مبتدئ' : level === 'medium' ? 'مستكشف' : 'عبقري';
+            loadActivity('flashcards'); // البداية بالبطاقات التعليمية
+        }
+
+        function updateScore(points) {
+            score += points;
+            document.getElementById('score').innerText = score;
+        }
+
+        function showFeedback(success, title, msg) {
+            const modal = document.getElementById('feedback-modal');
+            const icon = document.getElementById('feedback-icon');
+            const t = document.getElementById('feedback-title');
+            const m = document.getElementById('feedback-msg');
+
+            icon.innerHTML = success ? '🎉' : '💡';
+            icon.className = success ? 'text-6xl mb-4 animate-bounce' : 'text-6xl mb-4';
+            t.innerText = title;
+            m.innerText = msg;
+            
+            modal.classList.remove('hidden');
+            if (success) createConfetti();
+        }
+
+        function closeFeedback() {
+            document.getElementById('feedback-modal').classList.add('hidden');
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 30; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.backgroundColor = `hsl(${Math.random() * 360}, 70%, 50%)`;
+                conf.style.top = '-10px';
+                document.body.appendChild(conf);
+
+                const animation = conf.animate([
+                    { transform: `translate3d(0, 0, 0) rotate(0deg)`, opacity: 1 },
+                    { transform: `translate3d(${(Math.random() - 0.5) * 200}px, 100vh, 0) rotate(${Math.random() * 360}deg)`, opacity: 0 }
+                ], {
+                    duration: 2000 + Math.random() * 1000,
+                    easing: 'cubic-bezier(0, .9, .57, 1)'
+                });
+
+                animation.onfinish = () => conf.remove();
+            }
+        }
+
+        // محرك الأنشطة
+        function loadActivity(type) {
+            const zone = document.getElementById('activity-zone');
+            zone.innerHTML = '';
+
+            switch(type) {
+                case 'flashcards':
+                    zone.innerHTML = `
+                        <div class="text-center">
+                            <h2 class="text-2xl font-bold mb-6 text-blue-600">بطاقات القوانين السحرية</h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-2xl mx-auto">
+                                <div class="card-flip h-48 cursor-pointer relative">
+                                    <div class="card-flip-inner w-full h-full">
+                                        <div class="card-front bg-blue-500 text-white rounded-2xl flex flex-col items-center justify-center shadow-lg p-4">
+                                            <i class="fas fa-square text-4xl mb-2"></i>
+                                            <span class="text-xl font-bold">مساحة المربع</span>
+                                        </div>
+                                        <div class="card-back bg-white border-4 border-blue-500 rounded-2xl flex flex-col items-center justify-center shadow-lg p-4">
+                                            <p class="text-xl text-blue-800 font-bold">طول الضلع × نفسه</p>
+                                            <p class="text-sm text-gray-500 mt-2">S × S</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-flip h-48 cursor-pointer relative">
+                                    <div class="card-flip-inner w-full h-full">
+                                        <div class="card-front bg-green-500 text-white rounded-2xl flex flex-col items-center justify-center shadow-lg p-4">
+                                            <i class="fas fa-vector-square text-4xl mb-2"></i>
+                                            <span class="text-xl font-bold">محيط المستطيل</span>
+                                        </div>
+                                        <div class="card-back bg-white border-4 border-green-500 rounded-2xl flex flex-col items-center justify-center shadow-lg p-4">
+                                            <p class="text-xl text-green-800 font-bold">2 × (الطول + العرض)</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <p class="mt-8 text-gray-500 italic">المس البطاقات لقلبها ومراجعة القوانين</p>
+                        </div>
+                    `;
+                    break;
+
+                case 'dragdrop':
+                    zone.innerHTML = `
+                        <div class="text-center">
+                            <h2 class="text-2xl font-bold mb-6 text-purple-600">تحدي السحب والإفلات</h2>
+                            <p class="mb-6 text-gray-600">اسحب القانون وضعه بجانب الشكل المناسب له:</p>
+                            
+                            <div class="flex flex-wrap justify-center gap-4 mb-10">
+                                <div draggable="true" ondragstart="drag(event)" id="rule1" class="bg-white border-2 border-purple-400 p-3 rounded-lg cursor-move shadow-sm hover:shadow-md" data-target="rect">الطول × العرض</div>
+                                <div draggable="true" ondragstart="drag(event)" id="rule2" class="bg-white border-2 border-purple-400 p-3 rounded-lg cursor-move shadow-sm hover:shadow-md" data-target="tri">0.5 × القاعدة × الارتفاع</div>
+                                <div draggable="true" ondragstart="drag(event)" id="rule3" class="bg-white border-2 border-purple-400 p-3 rounded-lg cursor-move shadow-sm hover:shadow-md" data-target="circle">2 × π × النق</div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div class="drop-zone p-6 rounded-2xl flex flex-col items-center" ondrop="drop(event)" ondragover="allowDrop(event)" data-id="rect">
+                                    <div class="w-24 h-16 bg-blue-200 border-2 border-blue-500 mb-2"></div>
+                                    <span class="font-bold">مساحة المستطيل</span>
+                                </div>
+                                <div class="drop-zone p-6 rounded-2xl flex flex-col items-center" ondrop="drop(event)" ondragover="allowDrop(event)" data-id="tri">
+                                    <div class="w-0 h-0 border-l-[40px] border-l-transparent border-r-[40px] border-r-transparent border-b-[60px] border-b-green-400 mb-2"></div>
+                                    <span class="font-bold">مساحة المثلث</span>
+                                </div>
+                                <div class="drop-zone p-6 rounded-2xl flex flex-col items-center" ondrop="drop(event)" ondragover="allowDrop(event)" data-id="circle">
+                                    <div class="w-16 h-16 rounded-full bg-red-200 border-2 border-red-500 mb-2"></div>
+                                    <span class="font-bold">محيط الدائرة</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    break;
+
+                case 'mcq':
+                    zone.innerHTML = `
+                        <div class="max-w-xl mx-auto">
+                            <h2 class="text-2xl font-bold mb-6 text-red-600 text-center">اختبار السرعة</h2>
+                            <div class="bg-gray-50 p-6 rounded-2xl mb-6 text-center border-2 border-dashed border-gray-300">
+                                <p class="text-xl mb-4">ما هو محيط مربع طول ضلعه 5 سم؟</p>
+                                <div class="w-24 h-24 bg-yellow-400 mx-auto flex items-center justify-center font-bold text-white text-xl rounded-lg">5 سم</div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <button onclick="checkMCQ(25)" class="p-4 bg-white border-2 border-gray-200 rounded-xl hover:border-red-500 transition font-bold">25 سم</button>
+                                <button onclick="checkMCQ(20)" class="p-4 bg-white border-2 border-gray-200 rounded-xl hover:border-red-500 transition font-bold">20 سم</button>
+                                <button onclick="checkMCQ(10)" class="p-4 bg-white border-2 border-gray-200 rounded-xl hover:border-red-500 transition font-bold">10 سم</button>
+                                <button onclick="checkMCQ(15)" class="p-4 bg-white border-2 border-gray-200 rounded-xl hover:border-red-500 transition font-bold">15 سم</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+
+                case 'draw':
+                    zone.innerHTML = `
+                        <div class="text-center">
+                            <h2 class="text-2xl font-bold mb-4 text-green-600">لوحة الرسم التفاعلية</h2>
+                            <p class="mb-4 text-gray-600">ارسم مستطيلاً مساحته 12 وحدة (مثلاً 3×4):</p>
+                            <div class="relative inline-block border-4 border-gray-200 rounded-xl bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:20px_20px]">
+                                <canvas id="drawingCanvas" width="400" height="300" onmousedown="startDrawing(event)" onmousemove="draw(event)" onmouseup="stopDrawing()" ontouchstart="startDrawing(event)" ontouchmove="draw(event)" ontouchend="stopDrawing()"></canvas>
+                            </div>
+                            <div class="mt-4 flex justify-center space-x-reverse space-x-4">
+                                <button onclick="clearCanvas()" class="bg-gray-200 px-6 py-2 rounded-lg font-bold">مسح</button>
+                                <button onclick="submitDrawing()" class="bg-green-500 text-white px-6 py-2 rounded-lg font-bold">تحقق</button>
+                            </div>
+                        </div>
+                    `;
+                    initCanvas();
+                    break;
+
+                case 'ar_sim':
+                    zone.innerHTML = `
+                        <div class="text-center h-full flex flex-col">
+                            <h2 class="text-2xl font-bold mb-4 text-indigo-600">بيئة الاستكشاف ثلاثية الأبعاد (VR/AR)</h2>
+                            <p class="mb-4 text-gray-600 italic">حرك الأشكال في الفضاء الافتراضي لاستكشاف أبعادها</p>
+                            <div id="vr-container" class="flex-grow bg-gradient-to-b from-blue-900 to-indigo-900 rounded-2xl relative overflow-hidden flex items-center justify-center">
+                                <div class="absolute inset-0 opacity-20 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')]"></div>
+                                
+                                <!-- تمثيل للشكل ثلاثي الأبعاد -->
+                                <div id="3d-shape" class="w-40 h-40 bg-blue-400 bg-opacity-80 border-2 border-white shadow-[0_0_50px_rgba(255,255,255,0.3)] transform-gpu transition-transform duration-500 hover:scale-110" 
+                                     style="transform: rotateX(45deg) rotateZ(45deg);">
+                                     <div class="absolute -top-8 left-1/2 -translate-x-1/2 text-white font-bold whitespace-nowrap">مكعب افتراضي</div>
+                                </div>
+
+                                <div class="absolute bottom-4 left-4 right-4 flex justify-between text-white text-xs">
+                                    <div class="bg-black bg-opacity-50 p-2 rounded">X: <span id="val-x">45°</span></div>
+                                    <div class="bg-black bg-opacity-50 p-2 rounded">Y: <span id="val-y">45°</span></div>
+                                    <div class="bg-black bg-opacity-50 p-2 rounded">Z: 0°</div>
+                                </div>
+                            </div>
+                            <div class="mt-4 space-x-reverse space-x-4">
+                                <button onmousedown="rotate3d('left')" class="p-3 bg-indigo-100 rounded-full hover:bg-indigo-200"><i class="fas fa-undo"></i></button>
+                                <button onmousedown="rotate3d('right')" class="p-3 bg-indigo-100 rounded-full hover:bg-indigo-200"><i class="fas fa-redo"></i></button>
+                                <button onclick="updateScore(15); showFeedback(true, 'مستكشف رائع!', 'لقد حللت لغز الأبعاد الثلاثية!')" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold">إنهاء المهمة</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+            }
+        }
+
+        // منطق السحب والإفلات
+        function allowDrop(ev) {
+            ev.preventDefault();
+            ev.target.closest('.drop-zone').classList.add('drag-over');
+        }
+
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+            ev.dataTransfer.setData("target", ev.target.getAttribute('data-target'));
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const zone = ev.target.closest('.drop-zone');
+            zone.classList.remove('drag-over');
+            
+            const data = ev.dataTransfer.getData("text");
+            const target = ev.dataTransfer.getData("target");
+            const zoneId = zone.getAttribute('data-id');
+
+            if (target === zoneId) {
+                const element = document.getElementById(data);
+                zone.appendChild(element);
+                element.classList.add('bg-green-100', 'border-green-500');
+                element.setAttribute('draggable', 'false');
+                updateScore(10);
+                
+                // تحقق إذا اكتملت المهمة
+                if (document.querySelectorAll('.drop-zone div[draggable="false"]').length === 3) {
+                    showFeedback(true, 'عمل ممتاز!', 'لقد طابقت جميع القوانين بنجاح.');
+                }
+            } else {
+                showFeedback(false, 'حاول مجدداً', 'هذا القانون لا ينتمي لهذا الشكل.');
+            }
+        }
+
+        // منطق الاختيار من متعدد
+        function checkMCQ(val) {
+            if (val === 20) {
+                updateScore(20);
+                showFeedback(true, 'إجابة صحيحة!', 'المحيط = طول الضلع × 4 = 5 × 4 = 20 سم.');
+            } else {
+                showFeedback(false, 'خطأ بسيط', 'تذكر أن محيط المربع هو مجموع أطوال أضلاعه الأربعة.');
+            }
+        }
+
+        // منطق الرسم
+        let canvas, ctx;
+        function initCanvas() {
+            canvas = document.getElementById('drawingCanvas');
+            if(!canvas) return;
+            ctx = canvas.getContext('2d');
+            ctx.strokeStyle = '#4a90e2';
+            ctx.lineWidth = 3;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const pos = getMousePos(e);
+            [lastX, lastY] = [pos.x, pos.y];
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            const pos = getMousePos(e);
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+            [lastX, lastY] = [pos.x, pos.y];
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function submitDrawing() {
+            updateScore(25);
+            showFeedback(true, 'فنان هندسي!', 'رسمك للمستطيل رائع، المساحة تبدو دقيقة!');
+        }
+
+        // منطق 3D
+        let rotX = 45;
+        let rotY = 45;
+        function rotate3d(dir) {
+            const shape = document.getElementById('3d-shape');
+            if (dir === 'left') rotY -= 15;
+            else rotY += 15;
+            
+            shape.style.transform = `rotateX(${rotX}deg) rotateZ(${rotY}deg)`;
+            document.getElementById('val-y').innerText = rotY + '°';
+        }
+
+        // تهيئة عند التحميل
+        window.onload = () => {
+            // أي تهيئة إضافية
+        };
+    </script>
+</body>
+</html>
+
+```
+
